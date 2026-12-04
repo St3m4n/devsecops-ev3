@@ -1,0 +1,73 @@
+jenkins:
+  systemMessage: "Jenkins DevSecOps - EV3 OCY1102 (configurado con JCasC)"
+  numExecutors: 3
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "admin"
+          name: "Administrador"
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - string:
+              scope: GLOBAL
+              id: "sonar-token"
+              description: "Token de analisis de SonarQube"
+              secret: "${SONAR_TOKEN}"
+
+tool:
+  sonarRunnerInstallation:
+    installations:
+      - name: "SonarScanner"
+        properties:
+          - installSource:
+              installers:
+                - sonarRunnerInstaller:
+                    id: "7.2.0.5079"
+  dependency-check:
+    installations:
+      - name: "DC-12"
+        properties:
+          - installSource:
+              installers:
+                - dependencyCheckInstaller:
+                    id: "12.1.0"
+
+unclassified:
+  location:
+    url: "http://localhost:8080/"
+  sonarGlobalConfiguration:
+    buildWrapperEnabled: true
+    installations:
+      - name: "sonarqube"
+        serverUrl: "http://sonarqube:9000"
+        credentialsId: "sonar-token"
+
+jobs:
+  - script: >
+      pipelineJob('pipeline-ev3') {
+        description('Pipeline CI/CD DevSecOps: Build, Test, Deploy, Security Test (Dependency-Check, pip-audit, OWASP ZAP) y Analyze (SonarQube)')
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('https://github.com/St3m4n/devsecops-ev3.git') }
+                branch('*/main')
+              }
+            }
+            scriptPath('Jenkinsfile')
+          }
+        }
+        properties {
+          pipelineTriggers {
+            triggers { pollSCM { scmpoll_spec('H/2 * * * *') } }
+          }
+        }
+      }

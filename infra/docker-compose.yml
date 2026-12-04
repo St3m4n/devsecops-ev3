@@ -1,0 +1,43 @@
+# Ambiente CI/CD DevSecOps: Jenkins + SonarQube + OWASP ZAP en una red compartida
+services:
+  sonarqube:
+    image: sonarqube:community
+    container_name: sonarqube
+    ports:
+      - "9000:9000"
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+    networks: [devsecops]
+
+  zap:
+    image: ghcr.io/zaproxy/zaproxy:stable
+    container_name: zap
+    command: >
+      zap.sh -daemon -host 0.0.0.0 -port 8090
+      -config api.disablekey=true
+      -config api.addrs.addr.name=.* -config api.addrs.addr.regex=true
+    networks: [devsecops]
+
+  jenkins:
+    build: ./jenkins
+    image: jenkins-devsecops-ev3
+    container_name: jenkins
+    ports:
+      - "8080:8080"
+      - "50000:50000"
+    environment:
+      - JENKINS_ADMIN_PASSWORD=${JENKINS_ADMIN_PASSWORD}
+      - SONAR_TOKEN=${SONAR_TOKEN}
+    volumes:
+      - jenkins_home:/var/jenkins_home
+    networks: [devsecops]
+
+volumes:
+  sonarqube_data:
+  sonarqube_extensions:
+  jenkins_home:
+
+networks:
+  devsecops:
+    name: devsecops

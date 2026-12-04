@@ -1,0 +1,10 @@
+venv/
+__pycache__/
+.pytest_cache/
+.scannerwork/
+app.log
+dependency-check-report.*
+pip-audit-report.*
+zap-report.*
+zap-summary.json
+infra/.env

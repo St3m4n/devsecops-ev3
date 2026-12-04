@@ -1,0 +1,12 @@
+configuration-as-code
+job-dsl
+workflow-aggregator
+pipeline-stage-view
+pipeline-graph-view
+git
+github
+credentials-binding
+junit
+dependency-check-jenkins-plugin
+sonar
+htmlpublisher
