@@ -1,18 +1,32 @@
-"""Aplicacion Flask de ejemplo para la EV3 de OCY1102 (VERSION VULNERABLE).
+"""Aplicacion Flask de ejemplo para la EV3 de OCY1102 (VERSION CORREGIDA).
 
-Contiene vulnerabilidades intencionales para que el pipeline DevSecOps
-las detecte: XSS reflejado, inyeccion SQL, clave secreta en el codigo y
-modo debug activo.
+Correcciones aplicadas tras el analisis del pipeline DevSecOps:
+- XSS reflejado (ZAP): se escapa la entrada con markupsafe.escape.
+- Inyeccion SQL (ZAP): consulta parametrizada y validacion de tipo.
+- Exposicion de errores: mensaje generico sin detalle de la BD.
+- Secreto en el codigo (SonarQube): SECRET_KEY desde variable de entorno.
+- Modo debug y escucha en todas las interfaces (SonarQube): configurables
+  por entorno y desactivados por defecto.
+- Cabeceras de seguridad (ZAP): CSP, X-Frame-Options, X-Content-Type-Options
+  y cabecera Server sin version.
 """
+import os
 import re
+import secrets
 import sqlite3
 
-from flask import Flask, request
+from flask import Flask, abort, request
+from markupsafe import escape
 from prometheus_client import Counter, make_wsgi_app
 from werkzeug.middleware.dispatcher import DispatcherMiddleware
+from werkzeug.serving import WSGIRequestHandler
+
+# No revelar version de Werkzeug/Python en la cabecera Server (alerta ZAP)
+WSGIRequestHandler.server_version = "SecureDev"
+WSGIRequestHandler.sys_version = ""
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = "super-secreto-123"  # VULNERABLE: secreto en el codigo
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", secrets.token_hex(32))
 
 # Metricas para Prometheus / Grafana
 REQUESTS = Counter("app_requests_total", "Solicitudes HTTP", ["endpoint", "status"])
@@ -23,6 +37,7 @@ ATTACK_PATTERNS = {
     "xss": re.compile(r"<\s*script|javascript:|onerror\s*=", re.I),
     "sqli": re.compile(r"('|%27)\s*(or|and|union)|union\s+select|--", re.I),
 }
+KNOWN_ENDPOINTS = {"/", "/hello", "/user"}
 
 
 def get_db():
@@ -46,8 +61,14 @@ def detect_attacks():
 
 
 @app.after_request
-def count_request(response):
-    REQUESTS.labels(endpoint=request.path, status=response.status_code).inc()
+def security_headers(response):
+    response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Cache-Control"] = "no-store"
+    endpoint = request.path if request.path in KNOWN_ENDPOINTS else "otro"
+    REQUESTS.labels(endpoint=endpoint, status=response.status_code).inc()
     return response
 
 
@@ -60,23 +81,33 @@ def index():
 
 @app.route("/hello")
 def hello():
-    name = request.args.get("name")
-    return f"Hello, {name}!"  # VULNERABLE: XSS reflejado
+    name = request.args.get("name", "invitado")
+    return f"Hello, {escape(name)}!"
 
 
 @app.route("/user")
 def user():
     user_id = request.args.get("id", "1")
+    if not user_id.isdigit():
+        abort(400, "El parametro id debe ser numerico")
     conn = get_db()
-    query = f"SELECT id, name, email FROM users WHERE id = {user_id}"  # VULNERABLE: SQLi
     try:
-        rows = conn.execute(query).fetchall()
-    except sqlite3.Error as exc:
-        return f"Error de base de datos: {exc}", 500  # VULNERABLE: expone el error
+        rows = conn.execute(
+            "SELECT id, name, email FROM users WHERE id = ?", (int(user_id),)
+        ).fetchall()
+    except sqlite3.Error:
+        app.logger.exception("Error de base de datos")
+        abort(500, "Error interno")
+    if not rows:
+        abort(404, "Usuario no encontrado")
     return {"resultado": [{"id": r[0], "name": r[1], "email": r[2]} for r in rows]}
 
 
 app.wsgi_app = DispatcherMiddleware(app.wsgi_app, {"/metrics": make_wsgi_app()})
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)  # VULNERABLE: debug activo
+    app.run(
+        host=os.environ.get("APP_HOST", "127.0.0.1"),
+        port=int(os.environ.get("APP_PORT", "5000")),
+        debug=os.environ.get("FLASK_DEBUG", "0") == "1",
+    )

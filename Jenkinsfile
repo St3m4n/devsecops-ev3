@@ -28,7 +28,8 @@ pipeline {
             steps {
                 sh 'pkill -f "python app.py" || true'
                 sh '''. venv/bin/activate
-                      JENKINS_NODE_COOKIE=dontKillMe nohup python app.py > app.log 2>&1 &
+                      # APP_HOST=0.0.0.0 solo en el entorno de pruebas para que ZAP (otro contenedor) alcance la app
+                      APP_HOST=0.0.0.0 JENKINS_NODE_COOKIE=dontKillMe nohup python app.py > app.log 2>&1 &
                       sleep 5
                       curl -s "http://localhost:5000/hello?name=DEPLOY-OK"'''
             }
@@ -39,14 +40,20 @@ pipeline {
                     steps {
                         withCredentials([string(credentialsId: 'nvd-api-key', variable: 'NVD_API_KEY')]) {
                             dependencyCheck odcInstallation: 'DC-12',
-                                additionalArguments: "--scan ./venv --format JSON --format HTML --format XML --enableExperimental --disableOssIndex --nvdApiKey ${NVD_API_KEY}"
+                                additionalArguments: "--scan ./venv --format JSON --format HTML --format XML --enableExperimental --disableOssIndex --disableAssembly --nvdApiKey ${NVD_API_KEY}"
                         }
-                        dependencyCheckPublisher pattern: 'dependency-check-report.xml'
+                        // Puerta de seguridad: el build falla si hay CVE criticos o altos en las dependencias
+                        dependencyCheckPublisher pattern: 'dependency-check-report.xml',
+                            failedTotalCritical: 1, failedTotalHigh: 1, stopBuild: true
                     }
                 }
                 stage('pip-audit') {
                     steps {
-                        sh '. venv/bin/activate && pip install --quiet pip-audit && (pip-audit -r requirements.txt | tee pip-audit-report.txt || true)'
+                        // Puerta de seguridad: pip-audit devuelve error si encuentra vulnerabilidades conocidas
+                        sh '''. venv/bin/activate && pip install --quiet pip-audit
+                              pip-audit -r requirements.txt > pip-audit-report.txt; rc=$?
+                              cat pip-audit-report.txt
+                              exit $rc'''
                     }
                 }
                 stage('OWASP ZAP') {
