@@ -7,6 +7,7 @@ Correcciones aplicadas tras el analisis del pipeline DevSecOps:
 - Secreto en el codigo (SonarQube): SECRET_KEY desde variable de entorno.
 - Modo debug y escucha en todas las interfaces (SonarQube): configurables
   por entorno y desactivados por defecto.
+- Proteccion CSRF con Flask-WTF (SonarQube S4502).
 - Cabeceras de seguridad (ZAP): CSP, X-Frame-Options, X-Content-Type-Options
   y cabecera Server sin version.
 """
@@ -16,6 +17,7 @@ import secrets
 import sqlite3
 
 from flask import Flask, abort, request
+from flask_wtf.csrf import CSRFProtect
 from markupsafe import escape
 from prometheus_client import Counter, make_wsgi_app
 from werkzeug.middleware.dispatcher import DispatcherMiddleware
@@ -27,6 +29,7 @@ WSGIRequestHandler.sys_version = ""
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", secrets.token_hex(32))
+csrf = CSRFProtect(app)  # Proteccion CSRF para cualquier formulario/metodo POST (SonarQube S4502)
 
 # Metricas para Prometheus / Grafana
 REQUESTS = Counter("app_requests_total", "Solicitudes HTTP", ["endpoint", "status"])
@@ -62,7 +65,9 @@ def detect_attacks():
 
 @app.after_request
 def security_headers(response):
-    response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'"
+    )
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"

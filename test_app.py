@@ -61,3 +61,12 @@ def test_cabeceras_de_seguridad():
 
 def test_secret_key_no_es_la_original():
     assert app.config["SECRET_KEY"] != "super-secreto-123"
+
+
+def test_csp_define_form_action_y_base_uri():
+    csp = client().get("/").headers["Content-Security-Policy"]
+    assert "form-action 'self'" in csp and "base-uri 'self'" in csp
+
+
+def test_csrf_activo():
+    assert "csrf" in app.extensions
