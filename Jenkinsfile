@@ -20,7 +20,7 @@ pipeline {
         }
         stage('Test') {
             steps {
-                sh '. venv/bin/activate && python -m pytest -v --junitxml=test-results.xml'
+                sh '. venv/bin/activate && python -m pytest -v --junitxml=test-results.xml --cov=app --cov-report=xml --cov-report=term'
             }
             post { always { junit 'test-results.xml' } }
         }
@@ -87,8 +87,27 @@ pipeline {
                         -Dsonar.sources=. \
                         -Dsonar.exclusions=venv/**,monitoreo/**,infra/**,docs/** \
                         -Dsonar.python.version=3.13 \
+                        -Dsonar.python.coverage.reportPaths=coverage.xml \
+                        -Dsonar.coverage.exclusions=test_*.py \
                         -Dsonar.dependencyCheck.jsonReportPath=dependency-check-report.json \
                         -Dsonar.dependencyCheck.htmlReportPath=dependency-check-report.html'''
+                }
+            }
+        }
+        stage('Quality Gate') {
+            steps {
+                // Consulta el resultado del Quality Gate en la API de SonarQube; falla el build si no aprueba
+                withSonarQubeEnv('sonarqube') {
+                    sh '''
+                        TASK_URL=$(grep ceTaskUrl .scannerwork/report-task.txt | cut -d= -f2-)
+                        for i in $(seq 1 30); do
+                            STATUS=$(curl -s -u "$SONAR_AUTH_TOKEN:" "$TASK_URL" | grep -o '"status":"[A-Z_]*"' | head -1 | cut -d'"' -f4)
+                            [ "$STATUS" = "SUCCESS" ] && break; sleep 3
+                        done
+                        GATE=$(curl -s -u "$SONAR_AUTH_TOKEN:" "$SONAR_HOST_URL/api/qualitygates/project_status?projectKey=devsecops-ev3" | grep -o '"status":"[A-Z]*"' | head -1 | cut -d'"' -f4)
+                        echo "Quality Gate de SonarQube: $GATE"
+                        [ "$GATE" = "OK" ]
+                    '''
                 }
             }
         }

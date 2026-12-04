@@ -9,3 +9,6 @@ zap-report.*
 zap-summary.json
 infra/.env
 monitoreo/.env
+coverage.xml
+test-results.xml
+.coverage
