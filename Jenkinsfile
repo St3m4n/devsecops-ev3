@@ -78,7 +78,7 @@ pipeline {
                         -Dsonar.projectName=devsecops-ev3 \
                         -Dsonar.sources=. \
                         -Dsonar.exclusions=venv/**,monitoreo/**,infra/**,docs/** \
-                        -Dsonar.python.version=3.11 \
+                        -Dsonar.python.version=3.13 \
                         -Dsonar.dependencyCheck.jsonReportPath=dependency-check-report.json \
                         -Dsonar.dependencyCheck.htmlReportPath=dependency-check-report.html'''
                 }

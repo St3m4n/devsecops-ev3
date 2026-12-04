@@ -8,3 +8,4 @@ pip-audit-report.*
 zap-report.*
 zap-summary.json
 infra/.env
+monitoreo/.env

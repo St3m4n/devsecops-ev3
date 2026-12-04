@@ -1,0 +1,35 @@
+# Gestion automatica de dependencias con Dependabot
+# - pip: requirements.txt de la aplicacion
+# - docker: imagen base de la app de monitoreo y de Jenkins
+# - github-actions: acciones usadas en los workflows
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "daily"
+      time: "08:00"
+      timezone: "America/Santiago"
+    open-pull-requests-limit: 10
+    labels: ["dependencies", "security"]
+    commit-message:
+      prefix: "deps"
+    groups:
+      flask-stack:
+        patterns: ["flask", "werkzeug", "jinja2"]
+
+  - package-ecosystem: "docker"
+    directories: ["/monitoreo/app", "/infra/jenkins"]
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies", "docker"]
+    commit-message:
+      prefix: "deps(docker)"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies", "ci"]
+    commit-message:
+      prefix: "deps(ci)"

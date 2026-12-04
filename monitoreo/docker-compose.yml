@@ -1,0 +1,44 @@
+# Entorno de "produccion" monitoreado: app Flask + Prometheus + Grafana
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: monitoreo/app/Dockerfile
+    container_name: app-produccion
+    ports:
+      - "5000:5000"
+    restart: unless-stopped
+    networks: [monitoreo]
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    networks: [monitoreo]
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?definir en monitoreo/.env}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on: [prometheus]
+    networks: [monitoreo]
+
+volumes:
+  prometheus-data:
+  grafana-data:
+
+networks:
+  monitoreo:
+    name: monitoreo

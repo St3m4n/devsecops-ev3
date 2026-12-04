@@ -1,0 +1,88 @@
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: seguridad-produccion
+    folder: SecureDev
+    interval: 10s
+    rules:
+      - uid: ataques-detectados
+        title: Ataques detectados (XSS / SQLi)
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: "Mas de 5 solicitudes con patrones de ataque en el ultimo minuto"
+          description: "Revisar el panel 'Intentos de ataque por tipo' y los logs del contenedor app-produccion."
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(app_suspicious_requests_total[1m])) or vector(0)
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [5] }
+
+      - uid: servicio-caido
+        title: Servicio app-produccion caido
+        condition: C
+        for: 20s
+        noDataState: Alerting
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: "Prometheus no puede obtener metricas de app-produccion"
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: up{job="app-produccion"}
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+
+      - uid: errores-5xx
+        title: Errores 5xx en produccion
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: "La aplicacion esta devolviendo errores 500 (posible explotacion de SQLi)"
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(app_requests_total{status=~"5.."}[1m])) or vector(0)
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }

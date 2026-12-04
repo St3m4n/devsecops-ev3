@@ -30,7 +30,7 @@ tool:
           - installSource:
               installers:
                 - sonarRunnerInstaller:
-                    id: "7.2.0.5079"
+                    id: "8.5.0.16571"
   dependency-check:
     installations:
       - name: "DC-12"
@@ -38,7 +38,7 @@ tool:
           - installSource:
               installers:
                 - dependencyCheckInstaller:
-                    id: "12.1.0"
+                    id: "12.2.2"
 
 unclassified:
   location:

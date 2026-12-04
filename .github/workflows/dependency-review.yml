@@ -1,0 +1,41 @@
+# Verifica que las actualizaciones de dependencias (PR de Dependabot u otros)
+# no introduzcan vulnerabilidades nuevas antes de hacer merge.
+name: Verificacion de dependencias
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  pip-audit-y-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+      - name: Pruebas unitarias
+        run: python -m pytest -v
+      - name: pip-audit (falla si hay vulnerabilidades conocidas)
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.txt --desc
+
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependency Review (bloquea dependencias nuevas vulnerables)
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: moderate
+          comment-summary-in-pr: always
