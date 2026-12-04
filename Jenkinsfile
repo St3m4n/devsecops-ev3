@@ -37,15 +37,16 @@ pipeline {
             parallel {
                 stage('Dependency-Check') {
                     steps {
-                        dependencyCheck odcInstallation: 'DC-12',
-                            nvdCredentialsId: 'nvd-api-key',
-                            additionalArguments: '--scan ./venv --format JSON --format HTML --format XML --enableExperimental --disableOssIndex'
+                        withCredentials([string(credentialsId: 'nvd-api-key', variable: 'NVD_API_KEY')]) {
+                            dependencyCheck odcInstallation: 'DC-12',
+                                additionalArguments: "--scan ./venv --format JSON --format HTML --format XML --enableExperimental --disableOssIndex --nvdApiKey ${NVD_API_KEY}"
+                        }
                         dependencyCheckPublisher pattern: 'dependency-check-report.xml'
                     }
                 }
                 stage('pip-audit') {
                     steps {
-                        sh '. venv/bin/activate && pip install --quiet pip-audit && (pip-audit -r requirements.txt --desc | tee pip-audit-report.txt || true)'
+                        sh '. venv/bin/activate && pip install --quiet pip-audit && (pip-audit -r requirements.txt | tee pip-audit-report.txt || true)'
                     }
                 }
                 stage('OWASP ZAP') {
